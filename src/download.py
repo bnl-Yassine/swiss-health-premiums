@@ -102,7 +102,7 @@ def fetch_all(raw_dir: Path, manifest: Path) -> list[dict]:
                     download(url, target)
                     status = "downloaded"
                 except Exception as e:          # server down, no network: report and go on
-                    status = f"FAILED: {type(e).__name__}"
+                    status = f"FAILED: {type(e).__name__} {getattr(e, 'code', '')}".rstrip()
         if status.startswith(("FAILED", "MISSING")) and name in OPTIONAL:
             status += " (optional)"
         row = {"file": name, "provider": provider, "url": url or "manual download", "page": page, "status": status,

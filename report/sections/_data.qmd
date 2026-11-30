@@ -22,7 +22,7 @@ The FOPH dashboard has no direct download links, so its six exports are download
 #| label: tbl-sources
 #| tbl-cap: "Raw files used in the report (extract of data/SOURCES.csv)"
 manifest = pd.read_csv(project_root / "data" / "SOURCES.csv", dtype=str).fillna("")
-manifest["size_MB"] = pd.to_numeric(manifest["size_bytes"], errors="coerce").div(1e6).round(1)
+manifest["size_MB"] = pd.to_numeric(manifest["size_bytes"], errors="coerce").div(1e6).round(1).astype(str).replace("nan", "")
 manifest["sha256"] = manifest["sha256"].str[:12]
 display(manifest[["file", "provider", "status", "recorded", "size_MB", "sha256"]])
 ```
