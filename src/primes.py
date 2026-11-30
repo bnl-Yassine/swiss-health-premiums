@@ -176,6 +176,35 @@ def reference_premiums(p: pd.DataFrame) -> pd.DataFrame:
     return ref
 
 
+def rank_stability(ref: pd.DataFrame, min_insurers: int = 5) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Do cheap insurers stay cheap? Relative price = log(reference premium / canton median).
+    Returns (1) the Spearman correlation of relative prices between year t-1 and t, by canton and year,
+    and (2) the quartile of each insurer in its canton (0 = cheapest), wide by year."""
+    r = ref.copy()
+    r["relp"] = np.log(r["prem_std"] / r.groupby(["year", "canton"])["prem_std"].transform("median"))
+    w = r.pivot_table(index=["canton", "insurer_id"], columns="year", values="relp")
+    rows = []
+    for y in w.columns[1:]:
+        for c, g in w[[y - 1, y]].dropna().groupby(level=0):
+            if len(g) >= min_insurers:
+                rows.append({"year": y, "canton": c, "rho": g[y - 1].corr(g[y], method="spearman"), "n": len(g)})
+    r["quartile"] = r.groupby(["year", "canton"])["relp"].transform(
+        lambda x: pd.qcut(x.rank(method="first"), 4, labels=False))
+    q = r.pivot_table(index=["canton", "insurer_id"], columns="year", values="quartile")
+    return pd.DataFrame(rows), q
+
+
+def deductible_discounts(p: pd.DataFrame, year: int) -> pd.DataFrame:
+    """Premium reduction (%) of each deductible relative to CHF 300, by canton and insurer
+    (adult, accident cover, standard tariff, first premium region of the canton)."""
+    A = p[p["canton"].astype(str).isin(CANTONS) & (p["age_group"] == "adult") & p["with_accident"]
+          & (p["model"] == "standard") & (p["year"] == year)].copy()
+    A["rmin"] = A.groupby("canton", observed=True)["region"].transform("min")
+    A = A[A["region"] == A["rmin"]]
+    dd = A.groupby(["canton", "insurer_id", "franchise"], observed=True)["premium"].min().unstack()
+    return (1 - dd.div(dd[300], axis=0)) * 100
+
+
 # --------------------------------------------------------------------------- Q1: variance decomposition
 def variance_decomposition(p: pd.DataFrame, project_root: Path, n_sample: int = 300_000, seed: int = 42) -> pd.DataFrame:
     """Share of the variance of log premiums explained by each factor (alone and unique contribution).
@@ -313,6 +342,14 @@ def cost_vs_premium(raw_dir: Path, ref: pd.DataFrame, canton: str = "GE") -> pd.
     prem = ref.groupby(["year", "canton"])["prem_std"].median().unstack()
     comp = pd.DataFrame({"cost_per_insured": cc[canton], "reference_premium": prem[canton]}).dropna()
     return comp
+
+
+def costs_by_canton(raw_dir: Path) -> pd.DataFrame:
+    """Gross benefits per insured person (CHF per year, accounting year), by year and canton (and CH)."""
+    cost = read_kvd(raw_dir, "cost_monitoring-gross_benefit-yearly")
+    cost = cost[(cost["costGroup"] == "all") & (cost["sex"] == "all") & (cost["agegroup"] == "all")
+                & (cost["method"] == "accounting_year") & (cost["agegroup_type"] == "mokke_detailed")]
+    return cost.pivot_table(index="year", columns="region", values="value")
 
 
 def model_shares(raw_dir: Path) -> pd.DataFrame:
