@@ -1,0 +1,141 @@
+# Analysis
+
+This section outlines the methods we are exploring for each research question, why we chose them, and the preliminary results obtained so far. All results are associations on aggregated public data, not causal effects.
+
+## Q1 – Decomposing premium differences
+
+We regress the logarithm of the premium on categorical variables for geography (canton × premium region), deductible, year, insurance model and insurer, using a random sample of 300,000 adult tariffs with accident cover. For each factor we report the share of variance it explains alone and its *unique* contribution, i.e. the loss of explained variance when it is removed from the full model. We use logs because premium rules are multiplicative (regional factors, deductible and model discounts), and unique contributions because the factors are correlated (deductibles and models are not offered in the same way by all insurers).
+
+```{python}
+#| label: tbl-q1
+#| tbl-cap: "Share of the variance of log premiums explained by each factor (adult tariffs with accident cover, 2019-2027)"
+q1 = pr.variance_decomposition(panel, project_root)
+display(q1.round(3))
+# spread between insurers that remains within the same year, premium region and deductible (standard tariffs)
+cell = panel[(panel.age_group == "adult") & panel.with_accident & (panel.model == "standard")
+             & panel.canton.astype(str).isin(pr.CANTONS)].copy()
+cell["lp"] = np.log(cell.premium)
+cell["key"] = cell.year.astype(str) + cell.canton.astype(str) + cell.region.astype(str) + cell.franchise.astype(str)
+within_sd = float((cell.lp - cell.groupby("key").lp.transform("mean")).std())
+```
+
+The full model explains `{python} f"{q1.iloc[-1]['R2_alone']*100:.0f}"`% of the variance of log premiums (@tbl-q1). Geography contributes the most, followed by the deductible and the year (the general rise of premiums); the insurance model adds a smaller share, and the insurer adds only about `{python} f"{q1.set_index('factor').loc['Insurer', 'unique_contribution']*100:.0f}"`% once the other factors are included.
+
+The insurer figure describes the tariff grid, where each tariff counts once whatever the number of insured persons, and it measures the marginal contribution of legal entities, not of insurer groups. It does not mean that changing insurer saves little: within the same year, premium region and deductible, the standard tariffs of different insurers still differ by about `{python} f"{within_sd*100:.0f}"`% (standard deviation of log premiums). The model also treats the insurance model as a simple standard/alternative indicator and has no interactions (for example, regional factors that differ by insurer); we will test these extensions for the final report.
+
+## Q2 – Premiums, costs and dispersion
+
+We compare indices of premiums and costs, national results per insured and reserves (@fig-costs, @fig-reserves). To test whether dispersion between insurers decreased after the 2020 risk adjustment reform, we regress the within-canton coefficient of variation on a post-reform indicator with canton fixed effects, which remove permanent differences between cantons, and standard errors clustered by canton.
+
+```{python}
+#| label: tbl-q2
+#| tbl-cap: "Dispersion of the reference premium between insurers before and after the 2020 reform (canton fixed effects, errors clustered by canton)"
+cv_long = cv.stack().rename("cv").reset_index()
+cv_long["cv_pct"] = cv_long["cv"] * 100
+n_ins = ref.groupby(["year", "canton"]).insurer_id.nunique().rename("n_insurers").reset_index()
+cv_long = cv_long.merge(n_ins, on=["year", "canton"])
+cv_long["post2021"] = (cv_long["year"] >= 2021).astype(float)
+cv_long["post2020"] = (cv_long["year"] >= 2020).astype(float)
+rows_q2 = []
+for lab, xs in [("(a) after = 2021 onwards", ["post2021"]), ("(b) after = 2020 onwards", ["post2020"]),
+                ("(c) as (a) + number of insurers in the canton", ["post2021", "n_insurers"])]:
+    o, n, G = pr.ols(cv_long, "cv_pct", xs, ["canton"], cluster="canton")
+    rows_q2.append({"specification": lab, "coef_after": o.iloc[0]["coef"], "se": o.iloc[0]["se"], "t": o.iloc[0]["t"],
+                    "observations": n, "cantons": G})
+q2 = pd.DataFrame(rows_q2).round(3)
+display(q2)
+```
+
+In specification (a), the coefficient of variation between insurers is lower by `{python} f"{-q2.loc[0, 'coef_after']:.1f}"` percentage points on average within a canton after 2020 (t = `{python} f"{q2.loc[0, 't']:.1f}"`, @tbl-q2); the result is similar when 2020 is counted as a post-reform year (b). However, once we control for the number of insurers in the canton (c), the reduction falls to `{python} f"{-q2.loc[2, 'coef_after']:.1f}"` point and is no longer significant (t = `{python} f"{q2.loc[2, 't']:.1f}"`): a large part of the lower dispersion goes together with the consolidation of the market (fewer insurers per canton). The drop is therefore compatible with an effect of risk adjustment, but it is not a causal estimate: we only observe two years before the reform, so we cannot test for a pre-existing downward trend (dispersion was already falling between 2019 and 2020), and the period also covers the reserve drawdown and the consolidation of insurers. Extending the premium series back to 2011 (the FOPH archives allow it) is the main test we plan before treating this as a central result.
+
+## Q3 – Price sensitivity and the acquisition-lever hypothesis
+
+**Growth regressions.** For each insurer group, canton and year (2019-2025), we regress the log growth of insured persons on the log relative price. Canton × year fixed effects absorb common shocks such as premium announcements, group fixed effects absorb permanent brand or service differences, and we control for initial size; standard errors are clustered by group. Each group is thus compared with itself over time and with its competitors in the same canton and year.
+
+```{python}
+#| label: tbl-q3
+#| tbl-cap: "Growth of insured persons and relative price (insurer groups, canton x year and group fixed effects)"
+rows = []
+specs = [("A. Relative price, canton x year effects", ["relp"], ["cy"], None),
+         ("B. + initial size, group effects", ["relp", "size_lag"], ["cy", "ins"], None),
+         ("C. Spec. B weighted by initial size", ["relp", "size_lag"], ["cy", "ins"], "stock_lag")]
+for name, xs, fe, w in specs:
+    o, n, G = pr.ols(d, "g", xs, fe, cluster="ins", weights=w)
+    rows.append({"model": name, "coef_relative_price": o.loc["relp", "coef"], "se": o.loc["relp", "se"],
+                 "t": o.loc["relp", "t"], "observations": n, "groups": G})
+for lab, yrs in [("B, 2019-2020", [2019, 2020]), ("B, 2021-2022", [2021, 2022]), ("B, 2023-2025", [2023, 2024, 2025])]:
+    o, n, G = pr.ols(d[d.year.isin(yrs)], "g", ["relp", "size_lag"], ["cy", "ins"], cluster="ins")
+    rows.append({"model": lab, "coef_relative_price": o.loc["relp", "coef"], "se": o.loc["relp", "se"],
+                 "t": o.loc["relp", "t"], "observations": n, "groups": G})
+q3 = pd.DataFrame(rows).round(3)
+display(q3)
+b = q3.loc[1, "coef_relative_price"]
+effect_10pct = np.exp(b * np.log(1.10)) - 1           # change in insured persons after one year for a 10% higher relative price
+share_within_10 = float((d.relp.abs() <= np.log(1.10)).mean())
+```
+
+In specification B, the coefficient is `{python} f"{b:.2f}"` (t = `{python} f"{q3.loc[1, 't']:.1f}"`, @tbl-q3). Because both variables are in logs, a relative price 10% above the canton median is associated with a number of insured persons about `{python} f"{-effect_10pct*100:.0f}"`% lower over the year in which the price applies (exp(`{python} f"{b:.2f}"` × ln 1.1) − 1), compared with a group priced at the median, other things equal. The coefficient is negative in all three sub-periods, although its size varies. The timing goes in the right direction: premiums for year t are published in September of year t−1, before the deadline for changing insurer, and growth is measured between t−1 and t. These are still associations: an insurer that loses good risks may also raise its prices, so the direction of the link is not identified. The estimate also depends on the grouping of insurers and comes from relative prices that are mostly close to the median (`{python} f"{share_within_10*100:.0f}"`% of observations lie within ±10%), so it should not be extrapolated to much larger price gaps. The negative sign is in line with the price competition described by @frank2009choice.
+
+**Results per insured by group.** To test the acquisition-lever hypothesis, we use the insurer results of table T 5.01 (2019-2024), aggregated by group. If some groups priced below cost to gain customers, they should show lower results than the market when their relative price is low, and gain more insured persons.
+
+```{python}
+#| label: tbl-q3-results
+#| tbl-cap: "Basic insurance results per insured person (CHF, weighted by insured persons) and share of insured persons in groups with a deficit"
+K = pr.insurer_results(RAW)
+wavg = lambda z, c: np.average(z[c], weights=z["stock"])
+market = K.groupby("year").apply(lambda z: pd.Series({
+    "premiums": wavg(z, "premium_pp"), "net_benefits": wavg(z, "net_benefit_pp"),
+    "admin_costs": wavg(z, "admin_pp"), "result": wavg(z, "result_pp")}))
+G_ = K.groupby(["grp", "year"]).apply(lambda z: pd.Series({"stock": z["stock"].sum(), "result_pp": wavg(z, "result_pp")})).reset_index()
+market["share_in_deficit_groups"] = G_.groupby("year").apply(lambda z: z.loc[z.result_pp < 0, "stock"].sum() / z["stock"].sum())
+display(market.round(2))
+```
+
+```{python}
+#| label: tbl-q3-tests
+#| tbl-cap: "Group-level tests: result per insured and relative price; repricing after a deficit"
+rg = ref.copy()
+rg["grp"] = rg["insurer_id"].map(pr.group_of)
+rg = rg.merge(S[["year", "insurer_id", "canton", "stock"]], on=["year", "insurer_id", "canton"], how="left")
+rg["stock"] = rg["stock"].fillna(1.0).clip(lower=1.0)
+gc = rg.groupby(["grp", "canton", "year"]).apply(lambda z: pd.Series({"prem": np.average(z.prem_std, weights=z.stock), "sc": z.stock.sum()})).reset_index()
+gc["relp"] = np.log(gc.prem / gc.groupby(["year", "canton"]).prem.transform("median"))
+nat = gc.groupby(["grp", "year"]).apply(lambda z: pd.Series({"relp_nat": np.average(z.relp, weights=z.sc)})).reset_index()
+Pg = G_.merge(nat, on=["grp", "year"]).sort_values(["grp", "year"])
+Pg["d_relp_next"] = Pg.groupby("grp")["relp_nat"].shift(-1) - Pg["relp_nat"]
+Q = Pg[Pg.stock >= 20000].copy()
+Q["yr"] = Q.year.astype(str)
+Q["res100"] = Q.result_pp / 100
+tests = []
+for lab, y, xs, fe in [("Result per insured ~ relative price (year effects)", "result_pp", ["relp_nat"], ["yr"]),
+                       ("Same, with group effects", "result_pp", ["relp_nat"], ["yr", "grp"]),
+                       ("Next-year change in relative price ~ result (per CHF 100)", "d_relp_next", ["res100"], ["yr"])]:
+    dd = Q.dropna(subset=[y] + xs)
+    o, n, Gn = pr.ols(dd, y, xs, fe, cluster="grp")
+    tests.append({"test": lab, "coef": o.iloc[0]["coef"], "se": o.iloc[0]["se"], "t": o.iloc[0]["t"], "observations": n, "groups": Gn})
+q3t = pd.DataFrame(tests).round(3)
+display(q3t)
+```
+
+In 2022 and 2023, almost all groups had a negative result at the same time, and groups with a deficit already covered `{python} f"{market.loc[2021, 'share_in_deficit_groups']*100:.0f}"`% of insured persons in 2021 (@tbl-q3-results). This points to a market-wide shock rather than to a few groups pricing differently. Across groups, a lower relative price is not associated with a lower result (first test in @tbl-q3-tests); within a group, a higher relative price goes with a higher result, and a deficit is followed by a relative price increase the following year (repricing). At this stage, we find no evidence that groups use basic-insurance prices as an acquisition lever; the supplementary-insurance link remains to be tested with the FINMA data.
+
+## Béluga's 20% target in the Geneva market
+
+We rebuild the reference used by the expert group (average standard premium for adults with a CHF 300 deductible and accident cover, weighted by insured persons) from our data, compute the premium implied by a 20% discount, and compare it with the alternative-model tariffs already offered in Geneva for the same profile.
+
+```{python}
+#| label: tbl-beluga
+#| tbl-cap: "Geneva, adults, CHF 300 deductible, accident cover: weighted standard premium, 20% target and existing alternative-model tariffs (CHF per month)"
+bel = pr.beluga_benchmark(panel, S)
+display(bel.round(3))
+```
+
+Our 2024 weighted standard premium (CHF `{python} f"{bel.loc[2024, 'weighted_standard_premium']:.2f}"`) is close to the official figure of CHF 675.30 used by the expert group [@ge_experts2024]; the small gap comes from our weights, which count all insured persons of each insurer rather than adults in the standard model. A 20% discount gives a target of about CHF `{python} f"{bel.loc[2024, 'target_premium_minus_20pct']:.0f}"` in 2024 and CHF `{python} f"{bel.loc[2027, 'target_premium_minus_20pct']:.0f}"` with the approved 2027 tariffs. In every year, none of the existing alternative tariffs lies at or below this target, but the cheapest ones lie only CHF 2 to 20 above it (CHF `{python} f"{bel.loc[2027, 'cheapest_alternative']:.2f}"` against `{python} f"{bel.loc[2027, 'target_premium_minus_20pct']:.2f}"` in 2027). For 2026 and 2027 the weights are the 2025 stocks, the latest available.
+
+Measured against the average standard premium, the 20% target corresponds roughly to the price of the cheapest alternative products already on sale, not to a new price level. Compared with those products, the price gap Béluga would open is small; compared with the standard premium most often paid, it is large. Whether such a premium is sustainable depends on achieving savings of the same size; the expert group estimates them at about 15% [@ge_experts2024], and the actuarial study warns that a discount above the savings actually achieved leads to later premium increases [@azenes2025]. Our data cannot measure these savings, and the Q3 estimates should not be used to predict how many persons Béluga would attract.
+
+## Methods still to explore
+
+- **Robustness of Q3:** alternative groupings of insurers, other reference profiles (CHF 2,500 deductible), weighting choices.
+- **Clustering of cantons (extension):** k-means or hierarchical clustering on premium level, dispersion, model shares, costs and subsidies, to find cantons resembling Geneva.
+- **Supplementary insurance (extension):** exploratory link between basic-insurance growth and supplementary-insurance premiums of the eight largest groups (FINMA).

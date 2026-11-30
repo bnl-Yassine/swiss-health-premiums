@@ -1,0 +1,21 @@
+# Conclusion
+
+## What has been achieved so far
+
+- **Data.** All public data needed for the three research questions are collected, harmonised and validated: 2.2 million premium tariffs for 2019-2027, insured persons by insurer and canton, reserves, insurance-model shares, costs per insured and insurer results. The pipeline is reproducible (`src/primes.py`), with no blocking data-quality issue.
+- **Q1.** Geography and the deductible explain most of the variation in the tariff grid, and the insurer adds only a few percent once they are included, although tariffs still differ by several percent between insurers within the same region and deductible. Alternative models already cover about three quarters of Geneva's adults, with list discounts of about 15%.
+- **Q2.** The evidence is consistent with premiums temporarily lagging behind costs: premiums stayed almost flat in 2019-2022 while costs rose, basic insurance ran market-wide deficits in 2021-2023 and reserves fell, and premiums were then repriced. Dispersion between insurers is lower after 2020, but most of this drop goes together with the falling number of insurers, so we do not treat it as an effect of the risk adjustment reform.
+- **Q3.** The growth of insurer groups is strongly associated with their relative price (about `{python} f"{-effect_10pct*100:.0f}"`% fewer insured persons after one year for a relative price 10% above the canton median), but we find no sign that particular groups priced below cost to gain customers.
+- **Béluga.** Measured against the weighted average standard premium, the 20% target corresponds roughly to the price of the cheapest alternative products already offered in Geneva; its sustainability depends on savings that our data cannot measure.
+
+## Next steps for the final report
+
+| Week | Task |
+|---|---|
+| 16-22 Nov | Integrate feedback on this update; validate and date the grouping of insurers; one single code base for all outputs; robustness checks for Q3 (lagged and changed prices, extreme growth rates, mergers, standard errors clustered by canton) |
+| 23-29 Nov | Premium series back to 2011 to test pre-reform trends in dispersion (Q2); clustering of cantons (extension); "implications for Béluga" section |
+| 30 Nov-6 Dec | Final figures and tables; complete report draft |
+| 7-13 Dec | Peer review within the group; video script |
+| 14-21 Dec | Record the video; final report and submission |
+
+For the final report, we still need to (1) separate, as far as public data allow, the savings and the selection behind the discount of alternative models, and (2) keep the Béluga discussion a comparison with today's market rather than a forecast, since the uniform financing reform (EFAS) and Béluga's earliest start both fall in 2028.

@@ -1,0 +1,105 @@
+# Data
+
+## Sources
+
+All data are public, aggregated and published by Swiss federal authorities. They were downloaded as CSV or Excel files (no scraping) between 12 and 19 October 2026 and are stored unchanged in `data/raw`.
+
+| Source | Content | Years | Access |
+|---|---|---|---|
+| FOPH premium files [@ofsp_premiums] | All approved tariffs of basic insurance by insurer, canton, premium region, age class, accident cover, tariff and deductible | 2019-2027 | [opendata.swiss](https://opendata.swiss/de/dataset/health-insurance-premiums) |
+| FOPH health insurance dashboard [@ofsp_dashboard] | Insured persons by insurer and canton; reserves by insurer; shares of insured by insurance model; costs per insured; premiums earned and costs per insured; share of insured persons who change insurer | 2012-2026 depending on the table | [kvd.bag.admin.ch](https://kvd.bag.admin.ch) |
+| FOPH statistics of compulsory health insurance [@ofsp_kvstat] | Table T 5.01: premiums, benefits, administrative costs, risk adjustment and result per insured person, by insurer | 2019-2024 | [opendata.swiss](https://opendata.swiss/de/dataset/stat-okp-1) |
+| swisstopo swissBOUNDARIES3D [@swisstopo_boundaries] | Canton boundaries (simplified GeoJSON, used only to draw maps) | 2021 revision | [swisstopo.admin.ch](https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d) |
+| FINMA insurance market reports [@finma2025] | Supplementary health insurance premiums of the eight largest groups (extension) | 2018-2025 | [finma.ch](https://www.finma.ch) |
+
+## Collecting and storing the data
+
+The script `src/download.py` lists every raw file with its official address. Run once, it downloads the files missing from `data/raw` and never overwrites a file that is already there, so the analysis always runs on the same version of the data. It then writes a manifest, `data/SOURCES.csv`, with the address, size and SHA-256 checksum of each file and the date this version was first recorded. Anyone who downloads the data again can compare checksums and see at once whether a file has changed (the 2027 premium file, for example, is replaced by the 2028 tariffs in September 2027).
+
+The FOPH dashboard has no direct download links, so its six exports are downloaded by hand from [kvd.bag.admin.ch](https://kvd.bag.admin.ch) and dropped into `data/raw`; the script checks that they are there and records their checksum like the others. Raw files are never edited: every correction happens in code, in `src/primes.py`, and the cleaned panel is cached in `data/processed`. The code and the manifest are also on GitHub ([bnl-Yassine/swiss-health-premiums](https://github.com/bnl-Yassine/swiss-health-premiums)); the raw files are not, because the script fetches them and the premium archives alone weigh about 350 MB. The full code of both scripts is in [Appendix D](#sec-appendix-code).
+
+```{python}
+#| label: tbl-sources
+#| tbl-cap: "Raw files used in the report (extract of data/SOURCES.csv)"
+manifest = pd.read_csv(project_root / "data" / "SOURCES.csv")
+manifest["size_MB"] = (manifest["size_bytes"] / 1e6).round(1)
+manifest["sha256"] = manifest["sha256"].str[:12] + "…"
+display(manifest[["file", "provider", "recorded", "size_MB", "sha256"]])
+```
+
+## Description and loading
+
+The core dataset is the premium panel. Each yearly file contains one row per insurer × canton × premium region × age class × accident cover × tariff × deductible, with the approved monthly premium. The loading function (`src/primes.py`) reads the eight yearly archives and the 2027 file, harmonises their coding and caches the result in `data/processed`.
+
+```{python}
+#| label: load-data
+#| output: true
+panel = pr.get_panel(project_root)
+validation = pr.validation_table(panel)
+ref = pr.reference_premiums(panel)
+S = pr.insured_by_insurer(RAW)
+
+print(f"Premium panel: {panel.shape[0]:,} rows x {panel.shape[1]} columns, years {panel.year.min()}-{panel.year.max()}")
+print(f"Insurers: {panel.insurer_id.nunique()} different insurer numbers over the period")
+display(panel[["year", "insurer_name", "canton", "region", "age_group", "with_accident",
+               "tariff_type", "franchise", "premium"]].head())
+```
+
+- **Number of observations:** `{python} f"{panel.shape[0]:,}"` premium tariffs (about 245,000 per year).
+- **Time period:** premium years `{python} panel.year.min()` to `{python} panel.year.max()`; insured persons 2013-2025; reserves 2012-2026; insurer results 2019-2024.
+- **Geographic coverage:** the 26 cantons and their premium regions.
+- **Key variables:** monthly premium, deductible, insurance model, age class, canton and region, insurer (see [Appendix A](#sec-appendix-dictionary)).
+
+```{python}
+#| label: tbl-volume
+#| tbl-cap: "Adult tariffs, insurers and tariff names per premium year"
+adult = panel[panel.age_group == "adult"]
+volume = adult.groupby("year").agg(rows=("premium", "size"), insurers=("insurer_id", "nunique"),
+                                   tariff_names=("tariff_name", "nunique"))
+volume["change_rows_%"] = (volume["rows"].pct_change() * 100).round(1)
+display(volume)
+```
+
+The number of insurers falls from `{python} int(volume.insurers.iloc[0])` in 2019 to `{python} int(volume.insurers.iloc[-1])` in 2027 (@tbl-volume): the market consolidated through mergers, which matters when we follow insurers over time.
+
+## Status of the years used
+
+The sources do not cover the same years, and recent years do not all have the same status:
+
+| Data | Years | Status |
+|---|---|---|
+| Premium tariffs | 2019-2026 | Observed tariffs that were in force |
+| Premium tariffs | 2027 | Approved and published by the FOPH in September 2026, not yet in force (shaded in the figures) |
+| Insured persons by insurer and canton | 2013-2025 | Observed average stocks; 2025 published in September 2026 |
+| Reserves by insurer | 2012-2026 | Published by the FOPH on 2 October 2026; the reference date of the 2026 value is not documented in the metadata, so we treat it as the latest available value and do not interpret it alone |
+| Insurer results (KVSTAT) | 2019-2024 | Final accounts |
+| Costs per insured, premiums earned | up to 2024 | Observed |
+
+No projection or extrapolation is used in this report: every value comes directly from a published source or is computed from published values.
+
+Three changes in 2026 affect the comparison of recent years with earlier ones. We found them listed on Primoscope [@primoscope2026] and checked each one against an official source:
+
+- **Zug, 2026-2027.** The canton pays 99% of inpatient hospital costs in 2026 and 2027 instead of the usual 55%, which lowers premiums in Zug for these two years only [@zug_hospital2025]. Zug's 2026 and 2027 premiums are therefore not comparable with earlier years.
+- **Moutier joins the canton of Jura on 1 January 2026** [@jura_moutier]. From 2026 the figures for Jura and Bern cover a slightly different population.
+- **New outpatient tariff.** TARDOC and the outpatient flat rates replace TARMED on 1 January 2026 [@tardoc2025]. This changes how outpatient costs are billed, so cost figures from 2026 on should be read with care. Our cost series stop in 2024, so they are not affected yet.
+
+## Wrangling
+
+### General transformations and the challenges we met
+
+1. **Reading the files.** The 2024 archive contains three premium files: the main file and two files split at 1 September. We keep the main file (`Prämien_CH.csv`) and leave the two partial files aside. The full panel has 2.2 million rows, so the cleaned version is cached in `data/processed` instead of being rebuilt at each render.
+2. **Harmonising codes across years.** Tariff, age, deductible and region codes changed in 2027 (for example `TAR-HAM` and `TAR-HMO` became `PRAXIS`, `FRA-300` became `FRA_01_E_0300`). We map them to common variables: `age_group`, `with_accident`, numeric `franchise`, numeric `region`, and `model` (standard versus alternative).
+3. **Reference premium.** To compare insurers, cantons and years at equal profile, we define a reference premium: adult, accident cover included, CHF 300 deductible, first premium region of the canton, standard tariff. We also keep the cheapest alternative model of the same insurer, which gives a list discount. These are approved list prices, not what insured persons pay after subsidies or what insurers spend. This is why we add costs per insured, reserves and insurer results from separate sources.
+4. **Insurer groups.** Insurer numbers disappear over time through mergers. Legal entities belonging to the same owner are grouped, and an insurer absorbed by another one is attached to its successor (mapping in `src/primes.py`, sources in [Appendix C](#sec-appendix-mapping)). We do this because prices and insured persons are steered at group level and because internal transfers between entities would otherwise look like growth. For insured persons we use the dashboard export, which is published in one consistent version for 2013-2025.
+5. **Relative price and growth.** For each group, canton and year, the relative price is the log ratio of its reference premium to the median of the canton; growth is the log change of its insured persons. Some mergers and portfolio transfers remain after grouping, so we discard yearly changes above 50% and drop group × canton cells with fewer than 1,000 insured persons in the previous year.
+6. **FINMA data (extension).** Two groups restate their supplementary-insurance figures (SWICA in 2022, CSS in 2020-2022). These observations are flagged and excluded from growth comparisons.
+
+### Spotting mistakes and missing data
+
+```{python}
+#| label: tbl-checks-summary
+#| tbl-cap: "Summary of the validation checks (full table in Appendix B)"
+display(validation[["family", "check", "violations"]])
+```
+
+No premium is missing or non-positive, no deductible takes an illegal value, there are no duplicate tariff keys, and premiums never increase with the deductible (@tbl-checks-summary). The only non-conforming codes are `ZE` and `ZR` (posted workers), which we exclude from cantonal analyses.

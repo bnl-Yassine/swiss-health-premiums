@@ -1,0 +1,10 @@
+# raw data are downloaded by src/download.py (see data/SOURCES.csv)
+data/raw/*
+!data/raw/ch_cantons.geojson
+data/processed/*
+!data/processed/.gitkeep
+report/*.html
+report/*_files/
+report/.quarto/
+__pycache__/
+.ipynb_checkpoints/

@@ -1,0 +1,251 @@
+# Exploratory Data Analysis
+
+The figures below are preliminary versions; they will be refined for the final report.
+
+## Univariate analysis: the reference premium
+
+::: {.panel-tabset}
+
+## Summary statistics
+
+```{python}
+#| label: tbl-ref-summary
+#| tbl-cap: "Reference premium (CHF per month; adult, standard model, CHF 300 deductible, accident cover) across insurers and cantons"
+ref_summary = (ref.groupby("year")["prem_std"]
+               .agg(n="size", mean="mean", median="median", sd="std", min="min", max="max").round(1))
+display(ref_summary)
+```
+
+## Distribution 2027
+
+```{python}
+#| label: fig-ref-dist
+#| fig-cap: "Distribution of the 2027 reference premium across insurers and cantons"
+fig, ax = plt.subplots(figsize=(8, 4.5))
+r27 = ref[ref.year == 2027]
+sns.histplot(r27["prem_std"], bins=40, kde=True, ax=ax, color="steelblue", edgecolor="black", linewidth=0.4)
+ax.axvline(r27["prem_std"].median(), color="red", linestyle="--", label=f"Median = CHF {r27['prem_std'].median():.0f}")
+ge27 = r27.loc[r27.canton == "GE", "prem_std"].median()
+ax.axvline(ge27, color="black", linestyle=":", label=f"Geneva median = CHF {ge27:.0f}")
+ax.set(title="Reference premium in 2027", xlabel="CHF per month", ylabel="Number of insurer x canton tariffs")
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+:::
+
+The median reference premium rises from CHF `{python} f"{ref_summary.loc[2019, 'median']:.0f}"` in 2019 to CHF `{python} f"{ref_summary.loc[2027, 'median']:.0f}"` in 2027 (@tbl-ref-summary). The 2027 distribution (@fig-ref-dist) is wide: 80% of tariffs lie between about CHF `{python} f"{r27['prem_std'].quantile(0.1):.0f}"` and CHF `{python} f"{r27['prem_std'].quantile(0.9):.0f}"`. Geneva's median (CHF `{python} f"{ge27:.0f}"`) is higher than `{python} f"{(r27['prem_std'] < ge27).mean()*100:.0f}"`% of all tariffs, which places it among the most expensive cantons. This spread, mostly between cantons, motivates the decomposition in Q1 and the use of a logarithmic scale in our models.
+
+## Bivariate analysis: premiums over time and across cantons
+
+```{python}
+#| label: fig-index
+#| fig-cap: "Median reference premium by canton, index 2019 = 100"
+med = ref.groupby(["year", "canton"])["prem_std"].median().unstack()
+idx = med.div(med.loc[2019]) * 100
+fig, ax = plt.subplots(figsize=(8, 4.5))
+for c, style in [("GE", "-"), ("VD", "--"), ("ZH", ":")]:
+    ax.plot(idx.index, idx[c], style, marker="o", label=c)
+ax.plot(idx.index, idx.median(axis=1), "-", color="grey", linewidth=3, alpha=0.6, label="Median of the 26 cantons")
+ax.axvspan(2019, 2022, color="orange", alpha=0.08, label="2019-2022: almost flat premiums")
+ax.axvspan(2026.5, 2027.5, color="grey", alpha=0.15, label="2027: approved tariffs, not yet in force")
+ax.set(title="Reference premium index (2019 = 100)", xlabel="Premium year", ylabel="Index")
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+Premiums were almost flat from 2019 to 2022 and then rose steeply (@fig-index): Geneva's index reaches `{python} f"{idx.loc[2027, 'GE']:.0f}"` in 2027 against `{python} f"{idx.median(axis=1).loc[2027]:.0f}"` for the median canton. The flat period is surprising given that health costs kept rising, which leads to the comparison with costs below (Q2).
+
+## Premiums across the 26 cantons
+
+```{python}
+#| label: fig-map
+#| fig-cap: "Median reference premium by canton: level in 2027 (left) and change 2019-2027 (right). 2027 tariffs are approved but not yet in force."
+shapes = pr.canton_shapes(RAW)
+level27 = med.loc[2027]
+change = (med.loc[2027] / med.loc[2019] - 1) * 100
+
+
+def draw_map(ax, values, cmap, title, unit):
+    from matplotlib.collections import PolyCollection
+    pc = PolyCollection([xy for _, xy in shapes], array=np.array([values[c] for c, _ in shapes]),
+                        cmap=cmap, edgecolor="white", linewidth=0.6)
+    lo, hi = values.min(), values.max()
+    pc.set_clim(lo - 0.25 * (hi - lo), hi)   # keep the lowest canton visibly coloured, not white
+    ax.add_collection(pc)
+    ax.autoscale_view()
+    ax.set_aspect(1 / np.cos(np.radians(46.8)))
+    ax.axis("off")
+    ax.set_title(title)
+    fig.colorbar(pc, ax=ax, orientation="horizontal", shrink=0.7, pad=0.02, label=unit)
+
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.8), layout="constrained")
+draw_map(axes[0], level27, "Blues", "Level in 2027", "CHF per month")
+draw_map(axes[1], change, "Oranges", "Change 2019-2027", "%")
+plt.show()
+```
+
+```{python}
+#| label: fig-cantons
+#| fig-cap: "Median reference premium in 2019 and 2027 for each canton, sorted by the 2027 level"
+order = level27.sort_values().index
+fig, ax = plt.subplots(figsize=(8, 7))
+y = np.arange(len(order))
+ax.hlines(y, med.loc[2019, order], med.loc[2027, order], color="lightgrey", linewidth=2)
+ax.plot(med.loc[2019, order], y, "o", color="#9ecae1", markersize=7, label="2019")
+ax.plot(med.loc[2027, order], y, "o", color="#08519c", markersize=7, label="2027 (approved)")
+ax.set_yticks(y, order)
+for lab in ax.get_yticklabels():
+    if lab.get_text() == "GE":
+        lab.set_fontweight("bold")
+ax.set(title="Reference premium by canton", xlabel="CHF per month", ylabel="")
+ax.legend(loc="lower right")
+plt.tight_layout()
+plt.show()
+```
+
+The maps and the canton ranking (@fig-map, @fig-cantons) show a clear geographic pattern: premiums are highest in the French-speaking cantons, Ticino and Basel-Stadt, and lowest in central Switzerland and Appenzell Innerrhoden. In 2027 the median reference premium ranges from CHF `{python} f"{level27.min():.0f}"` (`{python} level27.idxmin()`) to CHF `{python} f"{level27.max():.0f}"` (`{python} level27.idxmax()`). Geneva is the most expensive canton, but its premium rose less than in most cantons: +`{python} f"{change['GE']:.0f}"`% since 2019, against a median of +`{python} f"{change.median():.0f}"`% across the 26 cantons, and only `{python} int((change < change['GE']).sum())` cantons rose less. Ticino has the largest increase (+`{python} f"{change['TI']:.0f}"`%). Zug's very small increase is not a market outcome: the canton pays 99% of inpatient hospital costs in 2026 and 2027 [@zug_hospital2025], and its median reference premium fell by `{python} f"{-(med.loc[2026, 'ZG'] / med.loc[2025, 'ZG'] - 1) * 100:.0f}"`% in 2026. Up to 2025, Zug's premium rose by `{python} f"{(med.loc[2025, 'ZG'] / med.loc[2019, 'ZG'] - 1) * 100:.0f}"`%, about as much as the median canton (+`{python} f"{((med.loc[2025] / med.loc[2019] - 1) * 100).median():.0f}"`%). These gaps between cantons are much larger than the gaps between insurers within a canton, which we look at next.
+
+```{python}
+#| label: fig-dispersion
+#| fig-cap: "Dispersion of the reference premium between insurers (coefficient of variation within each canton)"
+cv = ref.groupby(["year", "canton"])["prem_std"].agg(lambda s: s.std() / s.mean()).unstack()
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.plot(cv.index, cv.median(axis=1) * 100, marker="o", label="Median of the 26 cantons")
+ax.plot(cv.index, cv["GE"] * 100, marker="s", label="Geneva")
+ax.axvspan(2026.5, 2027.5, color="grey", alpha=0.15, label="2027: approved tariffs, not yet in force")
+ax.set(title="Price dispersion between insurers", xlabel="Premium year", ylabel="Coefficient of variation (%)")
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+Within a canton, insurers' reference premiums differ by only `{python} f"{cv.median(axis=1).loc[2027]*100:.1f}"`% (coefficient of variation) in 2027, down from `{python} f"{cv.median(axis=1).loc[2019]*100:.1f}"`% in 2019 (@fig-dispersion). This continues the convergence reported for 2017-2021 by @burgin2024pcg. Geneva is an exception: dispersion widened up to 2022 before narrowing. Because the gaps are this narrow, even small price differences may matter for Q3.
+
+## Insurance models
+
+```{python}
+#| label: fig-models
+#| fig-cap: "Share of adults insured in an alternative model (family doctor, HMO, telemedicine, other)"
+shares = pr.model_shares(RAW)
+fig, ax = plt.subplots(figsize=(8, 4.5))
+for c in ["GE", "VD", "ZH", "CH"]:
+    ax.plot(shares.index, shares[c] * 100, marker="o", label="Switzerland" if c == "CH" else c)
+ax.set(title="Adults in an alternative insurance model", xlabel="Year", ylabel="Share of adults (%)")
+ax.legend()
+plt.tight_layout()
+plt.show()
+disc_ge = ref[(ref.canton == "GE")].groupby("year")["disc_alt"].mean()
+```
+
+Alternative models have become the norm: `{python} f"{shares.loc[2025, 'GE']*100:.0f}"`% of Geneva's adults hold one in 2025, against `{python} f"{shares.loc[2013, 'GE']*100:.0f}"`% in 2013 and `{python} f"{shares.loc[2025, 'CH']*100:.0f}"`% for Switzerland (@fig-models). In Geneva, the cheapest alternative model of an insurer costs on average `{python} f"{disc_ge.loc[2025]*100:.0f}"`% less than its standard tariff in 2025. Coordinated-care discounts are therefore already widely used; this is the market against which Béluga's 20% target has to be read (see the analysis section). As @lehmann2004innovation and @kauer2017longterm show, part of this discount reflects healthier customers rather than savings.
+
+## Premiums, costs, results and reserves
+
+```{python}
+#| label: fig-costs
+#| fig-cap: "Left: Geneva cost per insured and reference premium (index 2019 = 100). Right: national result per insured (premiums earned minus benefits and administrative costs)"
+comp = pr.cost_vs_premium(RAW, ref, "GE")
+comp_idx = comp.div(comp.loc[2019]) * 100
+margin = pr.market_margin(RAW)
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+axes[0].plot(comp_idx.index, comp_idx["cost_per_insured"], marker="o", label="Cost per insured")
+axes[0].plot(comp_idx.index, comp_idx["reference_premium"], marker="s", label="Reference premium")
+axes[0].set(title="Geneva: costs and premiums", xlabel="Year", ylabel="Index (2019 = 100)")
+axes[0].legend()
+m = margin.loc[2015:, "margin"]
+axes[1].bar(m.index, m.values, color=["tab:green" if v >= 0 else "tab:red" for v in m.values])
+axes[1].axhline(0, color="black", linewidth=0.8)
+axes[1].set(title="Switzerland: result per insured", xlabel="Year", ylabel="CHF per insured per year")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: fig-reserves
+#| fig-cap: "Reserves of basic insurance (sum over insurers) and market solvency ratio"
+res = pr.reserves_market(RAW)
+fig, (a1, a2) = plt.subplots(2, 1, sharex=True, figsize=(8, 6))
+a1.bar(res.index, res["reserves_bn"], color="lightsteelblue", edgecolor="black", linewidth=0.4)
+a1.set(title="Reserves and solvency of basic insurance", ylabel="Reserves (CHF billion)", ylim=(0, None))
+a2.plot(res.index, res["market_solvency"], color="darkred", marker="o", label="Reserves / minimum reserves")
+a2.axhline(1, linestyle="--", color="grey", label="Legal minimum (1.0)")
+a2.set(xlabel="Year", ylabel="Solvency ratio", ylim=(0, None))
+a2.legend(loc="lower left")
+plt.tight_layout()
+plt.show()
+```
+
+Between 2019 and 2022, Geneva's cost per insured grew much faster than its reference premium (@fig-costs, left). Nationally, premiums earned no longer covered benefits and administrative costs from 2021 to 2024, with a low of CHF `{python} f"{margin.loc[2023, 'margin']:.0f}"` per insured in 2023 (@fig-costs, right); the overall result reported in the insurer statistics, which also includes other items, is negative from 2021 to 2023 (@tbl-q3-results). The gap was financed by reserves, which fell from CHF `{python} f"{res.loc[2021, 'reserves_bn']:.1f}"` billion in 2021 to CHF `{python} f"{res.loc[2024, 'reserves_bn']:.1f}"` billion in 2024 (@fig-reserves). This is consistent with premiums lagging behind costs while reserves were drawn, followed by repricing. Reserves have started to recover since 2025.
+
+## Relative price and growth of insured persons
+
+```{python}
+#| label: fig-growth
+#| fig-cap: "Average yearly growth of insured persons by quartile of relative price within the canton (insurer groups, 2019-2025)"
+d = pr.growth_price_panel(ref, S)
+gq = d.groupby("quartile")["g"].mean() * 100
+
+# binned scatter: growth net of the canton-year average, in 20 equal-size bins of relative price
+b = d.assign(g_dm=d["g"] - d.groupby("cy")["g"].transform("mean"))
+b["bin"] = pd.qcut(b["relp"], 20, labels=False, duplicates="drop")
+bins = b.groupby("bin").agg(relp=("relp", "mean"), g=("g_dm", "mean")) * 100
+slope_raw = np.polyfit(b["relp"], b["g_dm"], 1)[0]
+
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5))
+a1.bar(["1 (cheapest)", "2", "3", "4 (most\nexpensive)"], gq.values,
+       color=["tab:green", "yellowgreen", "orange", "tab:red"], edgecolor="black")
+a1.axhline(0, color="black", linewidth=0.8)
+a1.set(title="By quartile of relative price", xlabel="Quartile of relative price in the canton",
+       ylabel="Average yearly growth of insured (%)")
+a2.scatter(bins["relp"], bins["g"], color="#08519c", s=40, zorder=3)
+xs = np.linspace(bins["relp"].min(), bins["relp"].max(), 2)
+a2.plot(xs, slope_raw * xs, color="grey", linestyle="--", label=f"Linear fit, slope {slope_raw:.2f}")
+a2.axhline(0, color="black", linewidth=0.8)
+a2.axvline(0, color="black", linewidth=0.8)
+a2.set(title="20 equal-size bins", xlabel="Relative price (% above canton median)",
+       ylabel="Growth minus canton-year average (%)")
+a2.legend(loc="upper right")
+plt.tight_layout()
+plt.show()
+```
+
+Insurer groups in the cheapest quartile of their canton gain on average `{python} f"{gq.iloc[0]:.1f}"`% of insured persons per year, while the most expensive quartile loses `{python} f"{-gq.iloc[-1]:.1f}"`% (@fig-growth). Given how narrow the price gaps are (@fig-dispersion), this suggests that insured persons react to small differences. The right panel removes the average growth of each canton and year and groups the observations into 20 bins of relative price. The points lie close to a straight line with slope `{python} f"{slope_raw:.2f}"`, and the relation holds over the whole range rather than being driven by a few extreme insurers. All bins but the two outer ones lie within ±10% of the canton median, which is where nearly all insurers price. This slope is close to model A of the analysis section, which uses the same canton-year comparison; it becomes steeper once each group is compared with itself over time (model B).
+
+## Do insured persons change insurer when premiums rise?
+
+```{python}
+#| label: fig-switching
+#| fig-cap: "Share of insured persons who change insurer (staying in their canton). Left: Switzerland, 2017-2025. Right: 26 cantons, 2020-2025, against the change in the canton's median reference premium"
+sw = pr.switching_rates(RAW)
+dprem = (med / med.shift(1) - 1) * 100
+sw_long = (sw.drop(columns="CH").stack().rename("switch").to_frame()
+           .join(dprem.stack().rename("dprem")).dropna().reset_index())
+sw_long["yr"] = sw_long["year"].astype(str)
+sw_fe, _, _ = pr.ols(sw_long, "switch", ["dprem"], ["canton"], cluster="canton")
+sw_fe2, _, _ = pr.ols(sw_long, "switch", ["dprem"], ["canton", "yr"], cluster="canton")
+sw_corr = sw_long[["switch", "dprem"]].corr().iloc[0, 1]
+
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5))
+a1.plot(sw.index, sw["CH"], marker="o", color="#08519c")
+a1.set(title="Switzerland", xlabel="Year", ylabel="Insured persons changing insurer (%)", ylim=(0, None))
+a2.scatter(sw_long["dprem"], sw_long["switch"], color="#9ecae1", edgecolor="#08519c", s=28)
+ge = sw_long[sw_long["canton"] == "GE"]
+a2.scatter(ge["dprem"], ge["switch"], color="#b2182b", s=36, label="Geneva")
+for _, r in ge.iterrows():
+    a2.annotate(str(r["year"]), (r["dprem"], r["switch"]), textcoords="offset points", xytext=(4, 3), fontsize=8)
+a2.set(title="Cantons and years", xlabel="Change in median reference premium (%)",
+       ylabel="Insured persons changing insurer (%)", ylim=(0, None))
+a2.legend(loc="upper left")
+plt.tight_layout()
+plt.show()
+```
+
+The FOPH also publishes, for each canton, the share of insured persons who change insurer from one year to the next. In Switzerland it fell from `{python} f"{sw.loc[2017, 'CH']:.1f}"`% in 2017 to `{python} f"{sw.loc[2022, 'CH']:.1f}"`% in 2022, when premiums were almost flat, then jumped to `{python} f"{sw.loc[2023, 'CH']:.1f}"`% in 2023, the year of the first large increase (@fig-switching). Across cantons and years, switching is higher where premiums rose more (correlation `{python} f"{sw_corr:.2f}"`). Within a canton, one more percentage point of premium increase goes with `{python} f"{sw_fe.loc['dprem', 'coef']:.2f}"` points more switching (t = `{python} f"{sw_fe.loc['dprem', 't']:.1f}"`, canton fixed effects, errors clustered by canton). Most of this comes from years when premiums rose everywhere: once year effects are added, the coefficient falls to `{python} f"{sw_fe2.loc['dprem', 'coef']:.2f}"` (t = `{python} f"{sw_fe2.loc['dprem', 't']:.1f}"`). So switching responds mainly to the general level of increases, and less clearly to how one canton compares with another in the same year. Geneva switches less than the national average in most years, despite having the highest premiums. These are aggregate associations: the data do not say which insurer people leave or join, which is what Q3 looks at.
+
+## Key findings
+
+Premium levels are driven mainly by geography, while price gaps between insurers within a canton are small. Premiums stayed flat while costs rose, insurers ran deficits and used reserves, and premiums were then repriced. Insured persons appear to react to these small price gaps, and many more of them change insurer in years of large increases; we test the link with prices in the next section.

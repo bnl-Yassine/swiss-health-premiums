@@ -1,0 +1,28 @@
+# Introduction
+
+## Project goals
+
+Basic health insurance (AOS/LAMal) is compulsory for every resident of Switzerland and covers the same benefits at every insurer. Premiums nevertheless differ strongly between cantons and premium regions, deductibles, insurance models and insurers, and they have risen sharply since 2023; the approved premiums for 2027 rise by 5.0% on average [@ofsp_press2027]. In Geneva, 36% of insured persons receive a premium subsidy, budgeted at CHF 712.9 million for 2025 [@ge_ce2025].
+
+Our motivating case is **"Béluga"**, Geneva's project of a public health insurer (Caisse Santé Genève) combined with an integrated care network. The official documents set the goal of offering members of the Béluga insurance model, in the long run, a premium 20% below the cantonal average premium [@ge_experts2024; @ge_tender2026]. The expert group defines this reference as the average standard premium (CHF 300 deductible, accident cover, free choice of provider) weighted by insured persons, CHF 675.30 for adults in Geneva in 2024, and estimates the savings achievable by a care network at about 15% [@ge_experts2024]. The tender plans the first affiliations for 1 January 2028 [@ge_tender2026], and the actuarial feasibility study stresses that a discount set above the savings actually achieved would have to be compensated by later premium increases [@azenes2025].
+
+We do not try to predict whether Béluga will succeed, and we take no position on it. We use public data from 2019 to 2027 to **describe the market Béluga would enter**: where premium differences come from, how far premiums have moved away from costs, and how strongly insured persons react to price gaps between insurers.
+
+The project is an exploratory and explanatory analysis supported by regression models; we do not build a forecasting model.
+
+## Research questions
+
+- **Q1 – What explains premium differences, and how large is the discount already provided by alternative models?** We decompose premium variation into geography, deductible, year, insurance model and insurer, and measure how many insured persons already hold an alternative model (family doctor, HMO, telemedicine). This tells us how far a 20% reduction relative to the average standard premium goes beyond what the market already offers.
+- **Q2 – How did premiums follow costs over 2019-2027?** We compare premiums with costs, insurer results and reserves to check whether premiums stayed below costs in 2021-2023 and were repriced afterwards, and how price dispersion between insurers evolved.
+- **Q3 – How strongly do insured persons react to price differences between insurers, and is price used as an acquisition lever?** We relate the growth of each insurer group's number of insured persons to its relative price, and check whether groups priced below their costs gained more insured persons. This tells us how sensitive the existing market is to price gaps between insurers, and whether insurers use basic-insurance prices strategically.
+
+## Adjustments to the original proposal
+
+- **Q3 has been refined.** The proposal asked whether insurers deliberately price basic insurance low to attract customers. The data show a strong price reaction of insured persons but no sign that particular groups price below cost; Q3 now leads with the measurable part (price sensitivity) and keeps the acquisition-lever hypothesis as a secondary test.
+- **Unit of analysis.** Several legal entities belong to the same owner and pricing is steered at group level, so insurers are grouped by owner. The grouping is checked against the FOPH list of mergers and the groups' own announcements (Appendix C).
+- **Additional data.** Beyond the premium files, we added insured persons by insurer, reserves, insurance-model shares, costs per insured and insurer results (2019-2024). The FINMA reports on supplementary insurance were collected for an exploratory extension.
+- **Extensions.** The clustering of cantons resembling Geneva and the link with supplementary insurance are kept as extensions if time permits.
+
+## Related work
+
+The Swiss market combines regulated, community-rated premiums with competition between insurers. @frank2009choice show, with Swiss data, that large premium differences between insurers persist while switching remains limited, which they attribute to the complexity of choice; this directly motivates Q3. Because premiums cannot depend on individual risk, insurers have an incentive to select good risks; the risk adjustment mechanism transfers money between insurers to reduce this incentive. @beck2010risk analyse the long-term effectiveness of Swiss risk adjustment, and the evaluation commissioned by the Federal Office of Public Health [@burgin2024pcg] finds that the 2020 reform with pharmaceutical cost groups improved compensation and that premium differences between insurers narrowed between 2017 and 2021, a result our dispersion analysis extends to 2027. @mcguire2018reinsurance compare risk adjustment and risk-sharing designs across countries. On insurance models, @lehmann2004innovation and @kauer2017longterm find that Swiss managed-care plans combine real cost savings with the self-selection of healthier insured persons, so part of the observed discount is not a saving that a new insurer could replicate; this is an important caveat for Q1. Outside academic work, Primoscope [@primoscope2026] is a public site that summarises official data on health costs and premiums by canton since 1996; it shows the public interest in these questions and lists breaks in the official series that we also take into account. All data handling is done with pandas [@mckinney2022python].

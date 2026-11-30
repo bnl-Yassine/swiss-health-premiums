@@ -1,0 +1,137 @@
+---
+title: "Swiss basic health insurance premiums, costs and insurer behaviour: a market baseline for Geneva's Béluga project"
+subtitle: "Project update – Group Y"
+output-file: update_Y.html
+author:
+ - Benali, Yassine
+ - Wafo Kamdom, Bereka Yvana
+ - Maeder, Luna
+ - Leresche, Nathan
+institute: University of Lausanne – Data Science Methods for Management
+date: today
+title-block-banner: "#0095C8"
+toc-location: right
+bibliography: references.bib
+csl: https://raw.githubusercontent.com/citation-style-language/styles/master/apa.csl
+format:
+  html:
+    toc: true
+    number-sections: true
+    html-math-method: katex
+    self-contained: true
+    code-overflow: wrap
+    code-fold: true
+    code-tools: true
+    echo: true
+    include-in-header:
+      text: |
+        <style type="text/css">
+          .quarto-title-banner a { color: #000000; }
+        </style>
+jupyter: python3
+abstract: |
+  Basic health insurance premiums in Switzerland differ strongly across cantons, deductibles, insurance models and insurers, and they have risen sharply since 2023. Using public data from the Federal Office of Public Health (2.2 million premium tariffs for 2019-2027, insured persons by insurer and canton, reserves, costs and insurer results), we study what explains premium differences, how premiums followed costs over 2019-2027, and how strongly insured persons react to price differences between insurers. Geneva's planned public insurer "Béluga", whose stated goal is a premium 20% below the cantonal average standard premium, is our motivating case: we describe the market such a project would enter, without trying to predict its outcome. Preliminary results show that geography and the deductible explain most of the variation in the tariff grid while the insurer adds little, that premiums lagged behind costs with market-wide deficits in 2021-2023 followed by repricing, and that the growth of insurer groups is strongly associated with small relative price differences.
+execute:
+  warning: false
+---
+
+```{python}
+#| label: setup
+#| include: false
+"""Common setup: paths, imports and plotting style for all sections."""
+import sys
+import warnings
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
+from IPython.display import display, Markdown
+from quarto_runtime import project_root
+
+sys.path.insert(0, str(project_root / "src"))
+import primes as pr  # noqa: E402
+
+warnings.filterwarnings("ignore")
+pd.set_option("display.width", 140)
+sns.set_theme(style="whitegrid", context="notebook", palette="colorblind", font_scale=1.0)
+RAW = project_root / "data" / "raw"
+```
+
+{{< include sections/_introduction.qmd >}}
+{{< include sections/_data.qmd >}}
+{{< include sections/_eda.qmd >}}
+{{< include sections/_analysis.qmd >}}
+{{< include sections/_conclusion.qmd >}}
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+# Appendices {.unnumbered}
+
+## Appendix A: Data dictionary {#sec-appendix-dictionary .unnumbered}
+
+| Variable | Type | Source | Description |
+|---|---|---|---|
+| `year` | integer | premium files | Premium year (2019-2027) |
+| `insurer_id`, `insurer_name` | categorical | premium files | FOPH insurer number and name |
+| `canton`, `region` | categorical | premium files | Canton (26) and premium region (0-3) |
+| `age_group`, `age_sub` | categorical | premium files | Child, young adult, adult; sub-groups for children |
+| `with_accident` | boolean | premium files | Accident cover included |
+| `tariff_type`, `model` | categorical | premium files | Tariff type (BASE, HAM, HMO, DIV; 2027: BASE, PRAXIS, TEL_DIG, FLEX) and standard/alternative |
+| `tariff_name` | text | premium files | Name of the tariff given by the insurer |
+| `franchise` | numeric (CHF) | premium files | Annual deductible |
+| `premium` | numeric (CHF/month) | premium files | Approved monthly premium |
+| `stock` | numeric | dashboard export `insured-insurer` | Average number of insured persons by insurer, canton and year (2013-2025) |
+| `reserves`, `min_reserves`, `solvency_ratio` | numeric | dashboard export `premium-reserves` | Reserves of each insurer (2012-2026) |
+| `result_pp`, `admin_pp`, `ra_pp` | numeric (CHF) | KVSTAT table T 5.01 | Result, administrative costs and risk adjustment per insured person (2019-2024) |
+
+## Appendix B: Data quality checks {#sec-appendix-checks .unnumbered}
+
+```{python}
+#| label: tbl-validation
+#| tbl-cap: "Validation checks on the 2019-2027 premium panel"
+display(validation)
+```
+
+## Appendix C: Grouping of insurers and sources {#sec-appendix-mapping .unnumbered}
+
+Entities are grouped when they belong to the same owner, and an insurer absorbed by another one is attached to its successor for the whole period, so that a portfolio transfer does not show up as growth. Mergers from 2021 to 2024 come from table T 5.04 of the FOPH statistics [@ofsp_kvstat]; later ones from the groups' own announcements.
+
+| Group in the analysis | FOPH numbers | Basis | Source |
+|---|---|---|---|
+| Groupe Mutuel | 343 Avenir, 1479 Mutuel, 1535 Philos, 62 SUPRA, 774 Easy Sana, 1507 AMB, 1113 CMVEO | Holding structure; SUPRA → Mutuel and Easy Sana → Avenir (1.1.2025); AMB and CMVEO → Mutuel (1.1.2027) | @gm_structure; @gm_mergers |
+| CSS | 8 CSS, 1569 Arcosana, 1529 INTRAS, 1577 Sanagate | INTRAS and Sanagate → Arcosana (1.1.2022); Arcosana → CSS (1.1.2023) | @ofsp_kvstat |
+| Helsana | 1562 Helsana, 994 Progrès | Progrès → Helsana (1.1.2022) | @ofsp_kvstat |
+| Sanitas | 1509 Sanitas, 1575 Compact | Compact → Sanitas (1.1.2022) | @ofsp_kvstat |
+| Visana | 1555 Visana, 1568 sana24, 1570 vivacare, 1386 Galenos | Galenos in the Visana group since 2018; vivacare → Galenos (1.1.2026) | @galenos_visana; @visana_vivacare |
+| Sympany | 509 Vivao Sympany, 57 Moove Sympany, 762 Kolping | Moove and Kolping → Vivao Sympany (1.1.2024) | @ofsp_kvstat; @sympany_merger |
+| SWICA | 1384 SWICA, 182 Provita | Provita → SWICA (1.1.2024) | @ofsp_kvstat; @swica_provita |
+| ÖKK | 455 ÖKK, 558 KVF | KVF → ÖKK (1.1.2022) | @ofsp_kvstat |
+| rhenusana | 1401 rhenusana, 1331 Stoffel Mels | Stoffel Mels → rhenusana (1.1.2024) | @ofsp_kvstat |
+| Einsiedler | 134 Einsiedler, 1142 Ingenbohl | Ingenbohl → Einsiedler (1.1.2024) | @ofsp_kvstat |
+| sodalis | 941 sodalis, 1362 Simplon | Simplon → sodalis (1.1.2021) | @ofsp_kvstat |
+
+All other insurers are treated as stand-alone. Atupri (312) and Visana formed the group "Atusana" on 1 January 2024 but remain separate insurers [@atupri_atusana]; we keep Atupri separate. Putting it in the Visana group for all years leaves the Q3 coefficient almost unchanged.
+
+## Appendix D: Source code {#sec-appendix-code .unnumbered}
+
+`src/download.py` fetches the raw files and writes the manifest; `src/primes.py` holds all data loading and computations used in this report. The code is shown here for reference and is not executed again.
+
+```{python}
+#| label: code-download
+#| eval: false
+#| echo: true
+#| code-summary: "Show src/download.py"
+{{< include ../src/download.py >}}
+```
+
+```{python}
+#| label: code-primes
+#| eval: false
+#| echo: true
+#| code-summary: "Show src/primes.py"
+{{< include ../src/primes.py >}}
+```
