@@ -14,17 +14,17 @@ All data are public, aggregated and published by Swiss federal authorities. They
 
 ## Collecting and storing the data
 
-The script `src/download.py` lists every raw file with its official address. Run once, it downloads the files missing from `data/raw` and never overwrites a file that is already there, so the analysis always runs on the same version of the data. It then writes a manifest, `data/SOURCES.csv`, with the address, size and SHA-256 checksum of each file and the date this version was first recorded. Anyone who downloads the data again can compare checksums and see at once whether a file has changed (the 2027 premium file, for example, is replaced by the 2028 tariffs in September 2027).
+The script `src/download.py` lists every raw file with its official address. Run once, it downloads the files missing from `data/raw` and never overwrites a file that is already there, so the analysis always runs on the same version of the data. It then writes a manifest, `data/SOURCES.csv`, with the address, size and SHA-256 checksum of each file and the date this version was first recorded. Anyone who downloads the data again can compare checksums and see at once whether a file has changed (the 2027 premium file, for example, is replaced by the 2028 tariffs in September 2027). The script also fetches the premium archives for 2011-2018, which we plan to use to look at price dispersion before the 2020 reform; they are marked as optional because the current results do not use them.
 
 The FOPH dashboard has no direct download links, so its six exports are downloaded by hand from [kvd.bag.admin.ch](https://kvd.bag.admin.ch) and dropped into `data/raw`; the script checks that they are there and records their checksum like the others. Raw files are never edited: every correction happens in code, in `src/primes.py`, and the cleaned panel is cached in `data/processed`. The code and the manifest are also on GitHub ([bnl-Yassine/swiss-health-premiums](https://github.com/bnl-Yassine/swiss-health-premiums)); the raw files are not, because the script fetches them and the premium archives alone weigh about 350 MB. The full code of both scripts is in [Appendix D](#sec-appendix-code).
 
 ```{python}
 #| label: tbl-sources
 #| tbl-cap: "Raw files used in the report (extract of data/SOURCES.csv)"
-manifest = pd.read_csv(project_root / "data" / "SOURCES.csv")
-manifest["size_MB"] = (manifest["size_bytes"] / 1e6).round(1)
-manifest["sha256"] = manifest["sha256"].str[:12] + "…"
-display(manifest[["file", "provider", "recorded", "size_MB", "sha256"]])
+manifest = pd.read_csv(project_root / "data" / "SOURCES.csv", dtype=str).fillna("")
+manifest["size_MB"] = pd.to_numeric(manifest["size_bytes"], errors="coerce").div(1e6).round(1)
+manifest["sha256"] = manifest["sha256"].str[:12]
+display(manifest[["file", "provider", "status", "recorded", "size_MB", "sha256"]])
 ```
 
 ## Description and loading

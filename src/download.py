@@ -32,11 +32,14 @@ def opendata_url(path: str) -> str:
 
 DASHBOARD = "https://kvd.bag.admin.ch"
 
+# files for the planned extension (premiums before 2019): fetched when possible, not needed for the current report
+OPTIONAL = {f"Archiv_Praemien_{y}.zip" for y in range(2011, 2019)}
+
 # file name in data/raw -> (provider, download URL or None if manual, page where the file is described)
 SOURCES: dict[str, tuple[str, str | None, str]] = {
     **{f"Archiv_Praemien_{y}.zip": ("FOPH premiums", opendata_url(f"/Praemien/Archiv_Praemien_{y}.zip"),
                                     "https://opendata.swiss/en/dataset/health-insurance-premiums")
-       for y in range(2019, 2027)},
+       for y in range(2011, 2027)},
     # current-year file: it holds the 2027 tariffs until the 2028 tariffs are published (September 2027)
     "Prämien_CHEU.xlsx": ("FOPH premiums", opendata_url("/Praemien/Prämien_CHEU.xlsx"),
                           "https://opendata.swiss/en/dataset/health-insurance-premiums"),
@@ -100,6 +103,8 @@ def fetch_all(raw_dir: Path, manifest: Path) -> list[dict]:
                     status = "downloaded"
                 except Exception as e:          # server down, no network: report and go on
                     status = f"FAILED: {type(e).__name__}"
+        if status.startswith(("FAILED", "MISSING")) and name in OPTIONAL:
+            status += " (optional)"
         row = {"file": name, "provider": provider, "url": url or "manual download", "page": page, "status": status,
                "recorded": "", "size_bytes": "", "sha256": ""}
         if target.exists():
@@ -118,8 +123,10 @@ def fetch_all(raw_dir: Path, manifest: Path) -> list[dict]:
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     result = fetch_all(root / "data" / "raw", root / "data" / "SOURCES.csv")
-    problems = [r for r in result if not r["sha256"]]
+    problems = [r for r in result if not r["sha256"] and r["file"] not in OPTIONAL]
     for r in result:
         print(f"{r['status']:<45} {r['file']}")
-    print(f"\n{len(result) - len(problems)}/{len(result)} files available; manifest written to data/SOURCES.csv")
+    n_ok = sum(1 for r in result if r["sha256"])
+    print(f"\n{n_ok}/{len(result)} files available, {len(problems)} required file(s) missing; "
+          "manifest written to data/SOURCES.csv")
     sys.exit(1 if problems else 0)
