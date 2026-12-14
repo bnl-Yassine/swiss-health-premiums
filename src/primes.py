@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import zipfile
 from pathlib import Path
 
@@ -89,6 +90,46 @@ def _load_raw_premiums(raw_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     names27["Versicherer"] = names27["Versicherer"].astype(int)
     frames.append(d27[COLS])
     return pd.concat(frames, ignore_index=True), names27
+
+
+OLD_YEARS = range(2011, 2019)
+
+
+def old_reference_premiums(raw_dir: Path, years=OLD_YEARS) -> pd.DataFrame:
+    """Standard reference premium 2011-2018 (adult, accident cover, CHF 300 deductible, standard tariff,
+    first premium region of the canton), from the older FOPH formats. Years whose archive is missing are skipped.
+    2011-2014: columns G_ID, C_ID, JAHR, R_ID, M_ID (26 = adults), VAR_ID (05 = with accident), V_TYP, F, P.
+    2015-2018: same coding as from 2019 (Versicherer, Kanton, Region, Altersklasse, ...)."""
+    out = []
+    for y in years:
+        path = raw_dir / f"Archiv_Praemien_{y}.zip"
+        if not path.exists():
+            continue
+        with zipfile.ZipFile(path) as zf:
+            # the main file: Praemien_CH.csv / Praemien_CH_.csv / Prämien_CH.csv (name stored in an old encoding)
+            name = [n for n in zf.namelist() if re.fullmatch(r"Pr.{1,3}mien_CH_?\.csv", n)][0]
+            d = read_csv_bytes(zf.read(name))
+        d.columns = [c.strip() for c in d.columns]
+        if "G_ID" in d.columns:
+            d = d[(d["M_ID"].str.strip() == "26") & (d["VAR_ID"].str.strip().str.lstrip("0") == "5")
+                  & (d["V_TYP"].str.strip() == "Base")]
+            d = pd.DataFrame({"insurer_id": d["G_ID"].astype(int), "canton": d["C_ID"].str.strip(),
+                              "region": d["R_ID"].astype(int), "franchise": pd.to_numeric(d["F"]),
+                              "premium": pd.to_numeric(d["P"].str.replace(",", ".", regex=False))})
+        else:
+            tt = "Tarif-Typ" if "Tarif-Typ" in d.columns else "Tariftyp"
+            d = d[d["Altersklasse"].str.contains("ERW") & d["Unfalleinschluss"].str.upper().str.startswith("MIT")
+                  & (d[tt].str.upper() == "TAR-BASE")]
+            d = pd.DataFrame({"insurer_id": d["Versicherer"].astype(int), "canton": d["Kanton"].str.strip(),
+                              "region": d["Region"].str.extract(r"(\d)$")[0].astype(int),
+                              "franchise": d["Franchise"].str.extract(r"(\d+)$")[0].astype(float),
+                              "premium": pd.to_numeric(d["Prämie"].str.replace(",", ".", regex=False))})
+        d = d[(d["franchise"] == 300) & d["canton"].isin(CANTONS)]
+        d = d[d["region"] == d.groupby("canton")["region"].transform("min")]
+        r = d.groupby(["canton", "insurer_id"], as_index=False)["premium"].min().rename(columns={"premium": "prem_std"})
+        r["year"] = y
+        out.append(r)
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=["canton", "insurer_id", "prem_std", "year"])
 
 
 def harmonize(raw: pd.DataFrame, names27: pd.DataFrame) -> pd.DataFrame:

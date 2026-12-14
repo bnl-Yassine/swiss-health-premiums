@@ -1,6 +1,6 @@
 # Exploratory Data Analysis
 
-The figures below are preliminary versions; they will be refined for the final report.
+Each figure answers one question that leads to Q1, Q2 or Q3. We chose the form from the data: maps and a ranked dot plot for the 26 cantons, line charts for time series, bar charts for shares and discounts, and binned scatter plots where thousands of observations would otherwise hide the relation. 2027 values are approved tariffs that are not yet in force and are marked as such.
 
 ## Univariate analysis: the reference premium
 
@@ -111,19 +111,24 @@ The maps and the canton ranking (@fig-map, @fig-cantons) show a clear geographic
 
 ```{python}
 #| label: fig-dispersion
-#| fig-cap: "Dispersion of the reference premium between insurers (coefficient of variation within each canton)"
+#| fig-cap: "Dispersion of the reference premium between insurers (coefficient of variation within each canton), 2011-2027"
 cv = ref.groupby(["year", "canton"])["prem_std"].agg(lambda s: s.std() / s.mean()).unstack()
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.plot(cv.index, cv.median(axis=1) * 100, marker="o", label="Median of the 26 cantons")
-ax.plot(cv.index, cv["GE"] * 100, marker="s", label="Geneva")
+old = pr.old_reference_premiums(RAW)
+ref_all = pd.concat([old, ref[["canton", "insurer_id", "prem_std", "year"]]], ignore_index=True)
+cv_all = ref_all.groupby(["year", "canton"])["prem_std"].agg(lambda s: s.std() / s.mean()).unstack()
+fig, ax = plt.subplots(figsize=(9, 4.5))
+ax.plot(cv_all.index, cv_all.median(axis=1) * 100, marker="o", label="Median of the 26 cantons")
+ax.plot(cv_all.index, cv_all["GE"] * 100, marker="s", label="Geneva")
+ax.axvline(2020, color="#b2182b", linestyle="--", linewidth=1, label="2020: risk adjustment reform (PCG)")
 ax.axvspan(2026.5, 2027.5, color="grey", alpha=0.15, label="2027: approved tariffs, not yet in force")
-ax.set(title="Price dispersion between insurers", xlabel="Premium year", ylabel="Coefficient of variation (%)")
-ax.legend()
+ax.set(title="Price dispersion between insurers", xlabel="Premium year", ylabel="Coefficient of variation (%)",
+       xticks=range(2011, 2028, 2))
+ax.legend(fontsize=9)
 plt.tight_layout()
 plt.show()
 ```
 
-Within a canton, insurers' reference premiums differ by only `{python} f"{cv.median(axis=1).loc[2027]*100:.1f}"`% (coefficient of variation) in 2027, down from `{python} f"{cv.median(axis=1).loc[2019]*100:.1f}"`% in 2019 (@fig-dispersion). This continues the convergence reported for 2017-2021 by @burgin2024pcg. Geneva is an exception: dispersion widened up to 2022 before narrowing. Because the gaps are this narrow, even small price differences may matter for Q3.
+Within a canton, insurers' reference premiums differ by only `{python} f"{cv.median(axis=1).loc[2027]*100:.1f}"`% (coefficient of variation) in 2027, down from `{python} f"{cv.median(axis=1).loc[2019]*100:.1f}"`% in 2019 (@fig-dispersion). The longer series shows that dispersion stayed around 8-9% from 2011 to 2017, peaked in 2015, and has been lower since 2018. It fell further after the 2020 reform, with a temporary rise in 2023-2024 when insurers repriced at different speeds. This is in line with the convergence reported for 2017-2021 by @burgin2024pcg. Geneva is an exception: dispersion widened up to 2022 before narrowing. The figure motivates the formal test in Q2: was there already a downward trend before 2020? Because the gaps are this narrow, even small price differences may matter for Q3.
 
 ```{python}
 #| label: fig-rank

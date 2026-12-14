@@ -27,10 +27,10 @@ the report.
 conda create -n dsmfm_project python
 conda activate dsmfm_project
 python -m pip install -r requirements.txt
-quarto render report/report.qmd
+quarto render report/final_Y.qmd
 ```
 
-The output is `report/update_Y.html` (self-contained, code folded) – the file to upload on Moodle.
+The output is `report/final_Y.html` (self-contained, code folded) – the file to upload on Moodle.
 The first render takes 2-4 minutes (the premium panel and the variance decomposition are cached in
 `data/processed`); later renders take about 30 seconds.
 
@@ -40,7 +40,7 @@ The first render takes 2-4 minutes (the premium panel and the variance decomposi
 data/raw/            original public data (not modified, not committed)
 data/SOURCES.csv     where each raw file comes from, with its checksum
 data/processed/      caches created by the code
-report/report.qmd    main file (YAML, setup, appendices)
+report/final_Y.qmd   main file (YAML, setup, appendices)
 report/sections/     _introduction, _data, _eda, _analysis, _conclusion
 report/references.bib
 report/quarto_runtime.py   locates the project root

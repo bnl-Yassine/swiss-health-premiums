@@ -1,7 +1,7 @@
 ---
 title: "Swiss basic health insurance premiums, costs and insurer behaviour: a market baseline for Geneva's Béluga project"
-subtitle: "Project update – Group Y"
-output-file: update_Y.html
+subtitle: "Final report – Group Y"
+output-file: final_Y.html
 author:
  - Benali, Yassine
  - Wafo Kamdom, Bereka Yvana
@@ -30,7 +30,7 @@ format:
         </style>
 jupyter: python3
 abstract: |
-  Basic health insurance premiums in Switzerland differ strongly across cantons, deductibles, insurance models and insurers, and they have risen sharply since 2023. Using public data from the Federal Office of Public Health (2.2 million premium tariffs for 2019-2027, insured persons by insurer and canton, reserves, costs and insurer results), we study what explains premium differences, how premiums followed costs over 2019-2027, and how strongly insured persons react to price differences between insurers. Geneva's planned public insurer "Béluga", whose stated goal is a premium 20% below the cantonal average standard premium, is our motivating case: we describe the market such a project would enter, without trying to predict its outcome. Preliminary results show that geography and the deductible explain most of the variation in the tariff grid while the insurer adds little, that premiums lagged behind costs with market-wide deficits in 2021-2023 followed by repricing, and that the growth of insurer groups is strongly associated with small relative price differences.
+  Basic health insurance premiums in Switzerland differ strongly across cantons, deductibles, insurance models and insurers, and they have risen sharply since 2023. Using public data from the Federal Office of Public Health (2.2 million premium tariffs for 2019-2027, reference premiums back to 2011, insured persons by insurer and canton, switching rates, reserves, costs and insurer results), we study what explains premium differences, how premiums followed costs, and how strongly insured persons react to price differences between insurers. Geneva's planned public insurer "Béluga", whose stated goal is a premium 20% below the cantonal average standard premium, is our motivating case: we describe the market it would enter, without predicting its outcome. Geography and the deductible explain most of the variation in premiums, while insurers differ by a few percent for the same profile. Premiums lagged behind costs, with market-wide deficits in 2021-2023 and a large reserve drawdown, followed by repricing; price dispersion between insurers fell after the 2020 risk adjustment reform, beyond its earlier trend. Insured persons react clearly and asymmetrically to price: a group priced 10% above the canton median has about 12% fewer insured persons after a year, and being cheaper attracts customers much more than being dearer loses them. Béluga's target corresponds to the price of the cheapest alternative models already on sale in Geneva.
 execute:
   warning: false
 ---

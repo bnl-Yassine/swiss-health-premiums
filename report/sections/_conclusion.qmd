@@ -1,21 +1,22 @@
 # Conclusion
 
-## What has been achieved so far
+## Summary
 
-- **Data.** All public data needed for the three research questions are collected, harmonised and validated: 2.2 million premium tariffs for 2019-2027, insured persons by insurer and canton, reserves, insurance-model shares, costs per insured and insurer results. The pipeline is reproducible (`src/primes.py`), with no blocking data-quality issue.
-- **Q1.** Geography and the deductible explain most of the variation in the tariff grid, and the insurer adds only a few percent once they are included, although tariffs still differ by several percent between insurers within the same region and deductible. Alternative models already cover about three quarters of Geneva's adults, with list discounts of about 15%.
-- **Q2.** The evidence is consistent with premiums temporarily lagging behind costs: premiums stayed almost flat in 2019-2022 while costs rose, basic insurance ran market-wide deficits in 2021-2023 and reserves fell, and premiums were then repriced. Dispersion between insurers is lower after 2020, but most of this drop goes together with the falling number of insurers, so we do not treat it as an effect of the risk adjustment reform.
-- **Q3.** The growth of insurer groups is strongly associated with their relative price (about `{python} f"{-effect_10pct*100:.0f}"`% fewer insured persons after one year for a relative price 10% above the canton median), but we find no sign that particular groups priced below cost to gain customers.
-- **Béluga.** Measured against the weighted average standard premium, the 20% target corresponds roughly to the price of the cheapest alternative products already offered in Geneva; its sustainability depends on savings that our data cannot measure.
+- **Q1. Geography sets the price level, insurers compete on small gaps.** Geography, the deductible and the year explain most of the variation in the tariff grid; the insurer adds about `{python} f"{q1.set_index('factor').loc['Insurer', 'unique_contribution']*100:.0f}"`% once these are included, although two insurers still differ by about `{python} f"{within_sd*100:.0f}"`% for the same person and region. Price positions are stable from year to year but change over eight years. Alternative models already cover about three quarters of Geneva's adults, with discounts of about 15%.
+- **Q2. Premiums lagged behind costs and then caught up.** From 2019 to 2024 premiums rose less than costs in `{python} below` of 26 cantons, the market ran deficits in 2021-2023, reserves fell from CHF `{python} f"{res.loc[2021, 'reserves_bn']:.1f}"` to `{python} f"{res.loc[2024, 'reserves_bn']:.1f}"` billion, and premiums were then repriced. Price dispersion between insurers fell by about one percentage point after the 2020 risk adjustment reform, beyond its earlier trend and beyond the fall in the number of insurers.
+- **Q3. Insured persons react clearly to price.** A group priced 10% above the canton median has about `{python} f"{-effect_10pct*100:.0f}"`% fewer insured persons after a year; the reaction is much stronger to being cheaper than to being dearer, holds in all robustness checks, and switching doubled when premiums jumped in 2023. We find no sign that groups price below cost to gain customers.
+- **Béluga.** The 20% target corresponds to the price of the cheapest alternative models already sold in Geneva. Given how strongly insured persons react to being cheaper, such a price could attract many members; whether it lasts depends on savings that public data cannot measure.
 
-## Next steps for the final report
+## Limitations
 
-| Week | Task |
-|---|---|
-| 16-22 Nov | Integrate feedback on this update; validate and date the grouping of insurers; one single code base for all outputs; robustness checks for Q3 (lagged and changed prices, extreme growth rates, mergers, standard errors clustered by canton) |
-| 23-29 Nov | Premium series back to 2011 to test pre-reform trends in dispersion (Q2); clustering of cantons (extension); "implications for Béluga" section |
-| 30 Nov-6 Dec | Final figures and tables; complete report draft |
-| 7-13 Dec | Peer review within the group; video script |
-| 14-21 Dec | Record the video; final report and submission |
+- **Associations, not causal effects.** None of our models identifies causality. In Q3, an insurer that loses good risks may raise its prices, and in Q2 the reform coincides with deficits and a reserve drawdown.
+- **List prices, not what people pay or cost.** We use approved premiums for a reference profile. We do not observe subsidies, the actual mix of deductibles and models chosen, or the health risk of each insurer's members, so we cannot separate savings from risk selection.
+- **Grouping and aggregation.** Q3 depends on grouping insurers by owner. We documented every merger (Appendix C), but the grouping is a choice, and the insured-person data are yearly averages by canton, not individual moves.
+- **Range of validity.** The price effect is estimated on gaps of a few percent. Using it for a 20% gap would be an extrapolation, which is why we do not forecast Béluga's membership.
+- **Recent years.** The 2027 tariffs are approved but not yet in force, costs stop in 2024, and three changes in 2026 (Zug, Moutier, TARDOC) break some series.
 
-For the final report, we still need to (1) separate, as far as public data allow, the savings and the selection behind the discount of alternative models, and (2) keep the Béluga discussion a comparison with today's market rather than a forecast, since the uniform financing reform (EFAS) and Béluga's earliest start both fall in 2028.
+## Future work
+
+- **Individual switching data.** The FOPH's anonymised individual data (EFIND) would show who switches, from which insurer to which, and at what risk, which would separate the price reaction from risk selection.
+- **Savings versus selection in alternative models.** Combining model shares with costs by age and canton could estimate how much of the model discount reflects real savings, the key unknown for Béluga.
+- **After 2028.** The uniform financing reform (EFAS) and Béluga's earliest start both fall in 2028; the same pipeline can be rerun on the 2028 tariffs as soon as they are published, since every input is downloaded by script.

@@ -2,19 +2,18 @@
 
 ## Sources
 
-All data are public, aggregated and published by Swiss federal authorities. They were downloaded as CSV or Excel files (no scraping) between 12 and 19 October 2026 and are stored unchanged in `data/raw`.
+All data are public, aggregated and published by Swiss federal authorities. They were downloaded as CSV or Excel files (no scraping) between October and December 2026 and are stored unchanged in `data/raw`.
 
 | Source | Content | Years | Access |
 |---|---|---|---|
-| FOPH premium files [@ofsp_premiums] | All approved tariffs of basic insurance by insurer, canton, premium region, age class, accident cover, tariff and deductible | 2019-2027 | [opendata.swiss](https://opendata.swiss/de/dataset/health-insurance-premiums) |
+| FOPH premium files [@ofsp_premiums] | All approved tariffs of basic insurance by insurer, canton, premium region, age class, accident cover, tariff and deductible | 2019-2027 (full panel); 2011-2018 (reference premium only, for Q2) | [opendata.swiss](https://opendata.swiss/de/dataset/health-insurance-premiums) |
 | FOPH health insurance dashboard [@ofsp_dashboard] | Insured persons by insurer and canton; reserves by insurer; shares of insured by insurance model; costs per insured; premiums earned and costs per insured; share of insured persons who change insurer | 2012-2026 depending on the table | [kvd.bag.admin.ch](https://kvd.bag.admin.ch) |
 | FOPH statistics of compulsory health insurance [@ofsp_kvstat] | Table T 5.01: premiums, benefits, administrative costs, risk adjustment and result per insured person, by insurer | 2019-2024 | [opendata.swiss](https://opendata.swiss/de/dataset/stat-okp-1) |
 | swisstopo swissBOUNDARIES3D [@swisstopo_boundaries] | Canton boundaries (simplified GeoJSON, used only to draw maps) | 2021 revision | [swisstopo.admin.ch](https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d) |
-| FINMA insurance market reports [@finma2025] | Supplementary health insurance premiums of the eight largest groups (extension) | 2018-2025 | [finma.ch](https://www.finma.ch) |
 
 ## Collecting and storing the data
 
-The script `src/download.py` lists every raw file with its official address. Run once, it downloads the files missing from `data/raw` and never overwrites a file that is already there, so the analysis always runs on the same version of the data. It then writes a manifest, `data/SOURCES.csv`, with the address, size and SHA-256 checksum of each file and the date this version was first recorded. Anyone who downloads the data again can compare checksums and see at once whether a file has changed (the 2027 premium file, for example, is replaced by the 2028 tariffs in September 2027). The script also fetches the premium archives for 2011-2018, which we plan to use to look at price dispersion before the 2020 reform; they are marked as optional because the current results do not use them.
+The script `src/download.py` lists every raw file with its official address. Run once, it downloads the files missing from `data/raw` and never overwrites a file that is already there, so the analysis always runs on the same version of the data. It then writes a manifest, `data/SOURCES.csv`, with the address, size and SHA-256 checksum of each file and the date this version was first recorded. Anyone who downloads the data again can compare checksums and see at once whether a file has changed (the 2027 premium file, for example, is replaced by the 2028 tariffs in September 2027). The script also fetches the premium archives for 2011-2018, used only for the long-run dispersion test of Q2; they are marked as optional so that the rest of the report still runs without them.
 
 The FOPH dashboard has no direct download links, so its six exports are downloaded by hand from [kvd.bag.admin.ch](https://kvd.bag.admin.ch) and dropped into `data/raw`; the script checks that they are there and records their checksum like the others. Raw files are never edited: every correction happens in code, in `src/primes.py`, and the cleaned panel is cached in `data/processed`. The code and the manifest are also on GitHub ([bnl-Yassine/swiss-health-premiums](https://github.com/bnl-Yassine/swiss-health-premiums)); the raw files are not, because the script fetches them and the premium archives alone weigh about 350 MB. The full code of both scripts is in [Appendix D](#sec-appendix-code).
 
@@ -46,7 +45,7 @@ display(panel[["year", "insurer_name", "canton", "region", "age_group", "with_ac
 ```
 
 - **Number of observations:** `{python} f"{panel.shape[0]:,}"` premium tariffs (about 245,000 per year).
-- **Time period:** premium years `{python} panel.year.min()` to `{python} panel.year.max()`; insured persons 2013-2025; reserves 2012-2026; insurer results 2019-2024.
+- **Time period:** premium years `{python} panel.year.min()` to `{python} panel.year.max()` (plus the reference premium for 2011-2018); insured persons 2013-2025; reserves 2012-2026; insurer results 2019-2024; switching rates 2017-2025.
 - **Geographic coverage:** the 26 cantons and their premium regions.
 - **Key variables:** monthly premium, deductible, insurance model, age class, canton and region, insurer (see [Appendix A](#sec-appendix-dictionary)).
 
@@ -68,6 +67,7 @@ The sources do not cover the same years, and recent years do not all have the sa
 
 | Data | Years | Status |
 |---|---|---|
+| Premium tariffs | 2011-2018 | Observed tariffs; only the reference premium is extracted (Q2) |
 | Premium tariffs | 2019-2026 | Observed tariffs that were in force |
 | Premium tariffs | 2027 | Approved and published by the FOPH in September 2026, not yet in force (shaded in the figures) |
 | Insured persons by insurer and canton | 2013-2025 | Observed average stocks; 2025 published in September 2026 |
@@ -92,7 +92,8 @@ Three changes in 2026 affect the comparison of recent years with earlier ones. W
 3. **Reference premium.** To compare insurers, cantons and years at equal profile, we define a reference premium: adult, accident cover included, CHF 300 deductible, first premium region of the canton, standard tariff. We also keep the cheapest alternative model of the same insurer, which gives a list discount. These are approved list prices, not what insured persons pay after subsidies or what insurers spend. This is why we add costs per insured, reserves and insurer results from separate sources.
 4. **Insurer groups.** Insurer numbers disappear over time through mergers. Legal entities belonging to the same owner are grouped, and an insurer absorbed by another one is attached to its successor (mapping in `src/primes.py`, sources in [Appendix C](#sec-appendix-mapping)). We do this because prices and insured persons are steered at group level and because internal transfers between entities would otherwise look like growth. For insured persons we use the dashboard export, which is published in one consistent version for 2013-2025.
 5. **Relative price and growth.** For each group, canton and year, the relative price is the log ratio of its reference premium to the median of the canton; growth is the log change of its insured persons. Some mergers and portfolio transfers remain after grouping, so we discard yearly changes above 50% and drop group × canton cells with fewer than 1,000 insured persons in the previous year.
-6. **FINMA data (extension).** Two groups restate their supplementary-insurance figures (SWICA in 2022, CSS in 2020-2022). These observations are flagged and excluded from growth comparisons.
+6. **Older premium files (2011-2018).** These files use two older layouts: 2011-2014 have short column codes (`G_ID`, `M_ID` = 26 for adults, `VAR_ID` = 05 with accident cover), and 2015-2018 use the current names with a different separator, and the file name is stored in an old character encoding inside the zip archives. Rather than harmonising all 2.4 million older rows, `old_reference_premiums()` extracts only what Q2 needs: the standard reference premium of each insurer, canton and year, with the same definition as from 2019. The 2018 values connect smoothly to 2019 (same number of insurer × canton cells, median CHF 452 against 466), which suggests the two definitions match.
+7. **Supplementary insurance (dropped).** We had copied figures from FINMA's PDF market reports for a possible link with supplementary insurance. Because they could not be downloaded in a machine-readable form, and two groups restate their figures (SWICA in 2022, CSS in 2020-2022), we did not use them.
 
 ### Spotting mistakes and missing data
 
