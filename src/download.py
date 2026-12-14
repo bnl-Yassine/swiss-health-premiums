@@ -32,8 +32,14 @@ def opendata_url(path: str) -> str:
 
 DASHBOARD = "https://kvd.bag.admin.ch"
 
-# files for the planned extension (premiums before 2019): fetched when possible, not needed for the current report
-OPTIONAL = {f"Archiv_Praemien_{y}.zip" for y in range(2011, 2019)}
+# files not needed by the report (none since the 2011-2018 archives are used in Q2)
+OPTIONAL: set[str] = set()
+
+# C4: files whose content can change at the same address. Prämien_CHEU.xlsx holds the tariffs of the coming year and
+# will hold the 2028 tariffs from September 2027; the report uses the 2027 version with this checksum.
+EXPECTED_SHA256 = {
+    "Prämien_CHEU.xlsx": "4e04e54584af4c91cbab5c568594271353632c65240953c1aeba33551fa372f0",
+}
 
 # file name in data/raw -> (provider, download URL or None if manual, page where the file is described)
 SOURCES: dict[str, tuple[str, str | None, str]] = {
@@ -112,6 +118,8 @@ def fetch_all(raw_dir: Path, manifest: Path) -> list[dict]:
             digest = sha256(target)
             row.update(size_bytes=target.stat().st_size, sha256=digest,
                        recorded=today if status == "downloaded" or old.get("sha256") != digest else old.get("recorded", today))
+            if name in EXPECTED_SHA256 and digest != EXPECTED_SHA256[name]:
+                row["status"] = "CHECKSUM MISMATCH: not the version used in the report"
         rows.append(row)
     with open(manifest, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -123,10 +131,10 @@ def fetch_all(raw_dir: Path, manifest: Path) -> list[dict]:
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     result = fetch_all(root / "data" / "raw", root / "data" / "SOURCES.csv")
-    problems = [r for r in result if not r["sha256"] and r["file"] not in OPTIONAL]
+    problems = [r for r in result if (not r["sha256"] or r["status"].startswith("CHECKSUM")) and r["file"] not in OPTIONAL]
     for r in result:
         print(f"{r['status']:<45} {r['file']}")
     n_ok = sum(1 for r in result if r["sha256"])
-    print(f"\n{n_ok}/{len(result)} files available, {len(problems)} required file(s) missing; "
+    print(f"\n{n_ok}/{len(result)} files available, {len(problems)} required file(s) missing or changed; "
           "manifest written to data/SOURCES.csv")
     sys.exit(1 if problems else 0)

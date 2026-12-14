@@ -118,7 +118,7 @@ Entities are grouped when they belong to the same owner, and an insurer absorbed
 | Einsiedler | 134 Einsiedler, 1142 Ingenbohl | Ingenbohl → Einsiedler (1.1.2024) | @ofsp_kvstat |
 | sodalis | 941 sodalis, 1362 Simplon | Simplon → sodalis (1.1.2021) | @ofsp_kvstat |
 
-All other insurers are treated as stand-alone. Atupri (312) and Visana formed the group "Atusana" on 1 January 2024 but remain separate insurers [@atupri_atusana]; we keep Atupri separate. Putting it in the Visana group for all years leaves the Q3 coefficient almost unchanged.
+This is a constant-perimeter grouping: each group is defined by its current members for the whole period, including the years before a merger, when the absorbed insurer still set its own prices. We prefer it to groups as they were each year, which would turn every merger into an apparent jump in growth; the cost is that, before a merger, the group price is a weighted average of prices set independently. Q3 is not very sensitive to this choice: restricting the sample to stand-alone insurers, which no merger can affect (robustness check 4 in [the Q3 robustness table](#tbl-q3-robust)), gives a coefficient of −1.6 against −1.4 in the baseline. All other insurers are treated as stand-alone. Atupri (312) and Visana formed the group "Atusana" on 1 January 2024 but remain separate insurers [@atupri_atusana]; we keep Atupri separate. Putting it in the Visana group for all years leaves the Q3 coefficient almost unchanged.
 
 ## Appendix D: Source code {#sec-appendix-code .unnumbered}
 

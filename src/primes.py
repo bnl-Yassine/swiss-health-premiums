@@ -97,9 +97,10 @@ OLD_YEARS = range(2011, 2019)
 
 def old_reference_premiums(raw_dir: Path, years=OLD_YEARS) -> pd.DataFrame:
     """Standard reference premium 2011-2018 (adult, accident cover, CHF 300 deductible, standard tariff,
-    first premium region of the canton), from the older FOPH formats. Years whose archive is missing are skipped.
+    first premium region of the canton), from the older FOPH formats.
     2011-2014: columns G_ID, C_ID, JAHR, R_ID, M_ID (26 = adults), VAR_ID (05 = with accident), V_TYP, F, P.
-    2015-2018: same coding as from 2019 (Versicherer, Kanton, Region, Altersklasse, ...)."""
+    2015-2018: same coding as from 2019 (Versicherer, Kanton, Region, Altersklasse, ...).
+    Raises an error if any requested year is missing."""
     out = []
     for y in years:
         path = raw_dir / f"Archiv_Praemien_{y}.zip"
@@ -129,7 +130,10 @@ def old_reference_premiums(raw_dir: Path, years=OLD_YEARS) -> pd.DataFrame:
         r = d.groupby(["canton", "insurer_id"], as_index=False)["premium"].min().rename(columns={"premium": "prem_std"})
         r["year"] = y
         out.append(r)
-    return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=["canton", "insurer_id", "prem_std", "year"])
+    missing = sorted(set(years) - {int(r["year"].iloc[0]) for r in out})
+    if missing:   # never run Q2 silently on a shorter period than the one the report describes
+        raise FileNotFoundError(f"Premium archives missing in {raw_dir}: {missing}. Run src/download.py first.")
+    return pd.concat(out, ignore_index=True)
 
 
 def harmonize(raw: pd.DataFrame, names27: pd.DataFrame) -> pd.DataFrame:
@@ -434,7 +438,8 @@ def beluga_benchmark(p: pd.DataFrame, S: pd.DataFrame, canton: str = "GE", years
                      target_discount: float = 0.20) -> pd.DataFrame:
     """Average standard premium (adult, CHF 300 deductible, accident cover) weighted by insured persons,
     the premium implied by a 20% discount, and the existing alternative-model tariffs of the same profile.
-    Weights: insured persons of each insurer in the canton (all ages and models), latest available year."""
+    Weights: insured persons of each insurer in the canton (all ages and models), latest available year.
+    Counts and shares of alternatives are counts of tariffs (an insurer can offer several), not of insurers or insured."""
     g = p[(p["canton"].astype(str) == canton) & (p["age_group"] == "adult") & p["with_accident"] & (p["franchise"] == 300)]
     rows = []
     last_stock_year = int(S["year"].max())
@@ -445,9 +450,9 @@ def beluga_benchmark(p: pd.DataFrame, S: pd.DataFrame, canton: str = "GE", years
         w = S[(S["canton"] == canton) & (S["year"] == wy)].set_index("insurer_id")["stock"].reindex(std.index).fillna(0)
         avg = float(np.average(std, weights=w))
         alt = gy[gy["model"] == "alternative"]["premium"]
-        rows.append({"year": y, "weights_year": wy, "standard_tariffs": len(std), "weighted_standard_premium": avg,
-                     "target_premium_minus_20pct": (1 - target_discount) * avg, "alternative_tariffs": len(alt),
+        rows.append({"year": y, "weights_year": wy, "n_insurers_standard": len(std), "weighted_standard_premium": avg,
+                     "target_premium_minus_20pct": (1 - target_discount) * avg, "n_alternative_tariffs": len(alt),
                      "cheapest_alternative": float(alt.min()),
-                     "alternatives_at_or_below_target": int((alt <= (1 - target_discount) * avg).sum()),
-                     "share_alternatives_15pct_or_more_below_avg": float((alt <= 0.85 * avg).mean())})
+                     "n_alternative_tariffs_at_or_below_target": int((alt <= (1 - target_discount) * avg).sum()),
+                     "share_of_alternative_tariffs_15pct_below_avg": float((alt <= 0.85 * avg).mean())})
     return pd.DataFrame(rows).set_index("year")
