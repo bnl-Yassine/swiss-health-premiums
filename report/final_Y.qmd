@@ -64,6 +64,10 @@ RAW = project_root / "data" / "raw"
 {{< include sections/_analysis.qmd >}}
 {{< include sections/_conclusion.qmd >}}
 
+# Use of AI tools {.unnumbered}
+
+We used Claude (Anthropic) as an assistant throughout the project: to write and debug Python code, to search for and check public sources, to run and document parts of the analysis, and to draft and edit the text. The choice of the topic and of the Béluga case, the direction of the project, the decisions on what to keep, and the review of all results were made by the group, and we take full responsibility for the final content.
+
 # References {.unnumbered}
 
 ::: {#refs}
