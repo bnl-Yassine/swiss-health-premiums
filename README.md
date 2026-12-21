@@ -1,4 +1,4 @@
-# Project update – Group Y (DSMfM 2026)
+# Final report – Group Y (DSMfM 2026)
 
 Swiss basic health insurance premiums, costs and insurer behaviour: a market baseline for Geneva's Béluga project.
 Structure based on the course template (https://github.com/Elwin-Freudiger/project-template).
