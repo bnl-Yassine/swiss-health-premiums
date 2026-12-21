@@ -66,7 +66,7 @@ RAW = project_root / "data" / "raw"
 
 # Use of AI tools {.unnumbered}
 
-We made limited use of Claude (Anthropic) as a supporting tool during the project, mainly to improve the wording of certain passages, assist with a few searches for public sources, and help debug and optimize parts of the Python code. The research questions, the choice of the Béluga case, the methodology, the analyses, and the interpretation of the results were entirely developed by the group. All outputs were independently reviewed and verified, and we take full responsibility for the final content.
+We used Claude (Anthropic) as an assistant throughout the project: to write and debug Python code, to search for and check public sources, to run and document parts of the analysis, and to draft the text, which the group then revised. The choice of the topic and of the Béluga case, the direction of the project, the decisions on what to keep, and the review of all results were made by the group, and we take full responsibility for the final content.
 
 # References {.unnumbered}
 
