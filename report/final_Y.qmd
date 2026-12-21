@@ -7,6 +7,7 @@ author:
  - Wafo Kamdom, Bereka Yvana
  - Maeder, Luna
  - Leresche, Nathan
+ 
 institute: University of Lausanne – Data Science Methods for Management
 date: today
 title-block-banner: "#0095C8"
